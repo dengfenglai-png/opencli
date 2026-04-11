@@ -794,6 +794,36 @@ cli({
       }
     });
 
+  // ── Built-in: wizard (interactive adapter builder) ──────────────────────────
+
+  program
+    .command('wizard')
+    .description('Interactive adapter builder — guides you step-by-step through browser operations')
+    .argument('<url>', 'URL to start with')
+    .option('--site <name>', 'Site name (inferred from URL if omitted)')
+    .option('-v, --verbose', 'Show execution details')
+    .action(async (url: string, opts) => {
+      try {
+        const page = await getOperatePage();
+        const { runWizard } = await import('./wizard/index.js');
+        const result = await runWizard({
+          page,
+          url,
+          site: opts.site,
+          verbose: opts.verbose,
+        });
+        if (result) {
+          console.log(chalk.dim(`\n  To use: opencli ${result.site} ${result.name}`));
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const hint = (err as any)?.hint;
+        console.error(chalk.red(`Error: ${msg}`));
+        if (hint) console.error(chalk.dim(`  ${hint}`));
+        process.exitCode = EXIT_CODES.GENERIC_ERROR;
+      }
+    });
+
   // ── Built-in: doctor / completion ──────────────────────────────────────────
 
   program
