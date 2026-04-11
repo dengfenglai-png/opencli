@@ -59,14 +59,14 @@ export function loadAutoConfig(cliOverrides: {
     provider = process.env.OPENCLI_AUTO_PROVIDER;
   } else if (file.auto?.provider === 'anthropic' || file.auto?.provider === 'openai') {
     provider = file.auto.provider;
-  } else if (process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) {
+  } else if (process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
     provider = 'openai';
-  } else if (process.env.ANTHROPIC_API_KEY) {
+  } else if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) {
     provider = 'anthropic';
   } else {
     throw new ConfigError(
       'No LLM API key found',
-      'Set ANTHROPIC_API_KEY or OPENAI_API_KEY environment variable, or use --provider <anthropic|openai>',
+      'Set ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN or OPENAI_API_KEY environment variable',
     );
   }
 
@@ -77,9 +77,9 @@ export function loadAutoConfig(cliOverrides: {
     ?? DEFAULT_MODELS[provider];
 
   // Numeric limits
-  const maxSteps = parseInt(cliOverrides.maxSteps ?? '', 10) || file.auto?.maxSteps || 30;
-  const timeout = parseInt(cliOverrides.timeout ?? '', 10) || file.auto?.timeout || 120;
-  const maxTokens = parseInt(cliOverrides.maxTokens ?? '', 10) || file.auto?.maxTokens || 100000;
+  const maxSteps = parseInt(cliOverrides.maxSteps ?? '', 10) || file.auto?.maxSteps || 50;
+  const timeout = parseInt(cliOverrides.timeout ?? '', 10) || file.auto?.timeout || 180;
+  const maxTokens = parseInt(cliOverrides.maxTokens ?? '', 10) || file.auto?.maxTokens || 200000;
 
   // Output format
   const format = (cliOverrides.format as OutputFormat) || 'table';
@@ -103,11 +103,21 @@ export function loadAutoConfig(cliOverrides: {
  */
 export function getApiKey(provider: 'anthropic' | 'openai'): string {
   if (provider === 'anthropic') {
-    const key = process.env.ANTHROPIC_API_KEY;
-    if (!key) throw new ConfigError('ANTHROPIC_API_KEY not set', 'Export your Anthropic API key: export ANTHROPIC_API_KEY=sk-ant-...');
+    const key = process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN;
+    if (!key) throw new ConfigError('ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN not set', 'Export your Anthropic API key');
     return key;
   }
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new ConfigError('OPENAI_API_KEY not set', 'Export your OpenAI API key: export OPENAI_API_KEY=sk-...');
   return key;
+}
+
+/**
+ * Get custom base URL for a provider (for proxy/compatible endpoints).
+ */
+export function getBaseUrl(provider: 'anthropic' | 'openai'): string | undefined {
+  if (provider === 'anthropic') {
+    return process.env.ANTHROPIC_BASE_URL || undefined;
+  }
+  return process.env.OPENAI_BASE_URL || undefined;
 }
