@@ -708,6 +708,92 @@ cli({
       console.log('Automation window closed');
     }));
 
+  // ── Built-in: auto (LLM-driven RPA) ────────────────────────────────────────
+
+  program
+    .command('auto')
+    .description('Autonomous browser automation via natural language (requires LLM API key)')
+    .argument('<task>', 'Natural language task description')
+    .option('-f, --format <fmt>', 'Output format: json, csv, table, yaml, plain', 'table')
+    .option('--provider <provider>', 'LLM provider: anthropic or openai')
+    .option('--model <model>', 'LLM model name')
+    .option('--max-steps <n>', 'Maximum action steps', '30')
+    .option('--timeout <s>', 'Session timeout in seconds', '120')
+    .option('--max-tokens <n>', 'LLM token budget', '100000')
+    .option('--plan', 'Only show the plan, do not execute', false)
+    .option('--interactive', 'Pause for confirmation before each action', false)
+    .option('-v, --verbose', 'Show step-by-step progress')
+    .action(async (task: string, opts) => {
+      try {
+        const { loadAutoConfig, runAuto, runAutoPlan, createInteractiveCallback } = await import('./auto/index.js');
+        const config = loadAutoConfig({
+          provider: opts.provider,
+          model: opts.model,
+          maxSteps: opts.maxSteps,
+          timeout: opts.timeout,
+          maxTokens: opts.maxTokens,
+          format: opts.format,
+          plan: opts.plan,
+          interactive: opts.interactive,
+          verbose: opts.verbose,
+        });
+
+        if (opts.plan) {
+          console.log(chalk.dim(`  Planning with ${config.provider}/${config.model}...\n`));
+          let page = null;
+          try {
+            page = await getOperatePage();
+          } catch { /* no active session — plan without snapshot */ }
+          const plan = await runAutoPlan(task, page, config);
+          console.log(plan);
+          console.log();
+          return;
+        }
+
+        console.log(chalk.dim(`  Using ${config.provider}/${config.model} — executing task...\n`));
+        const page = await getOperatePage();
+
+        const onStep = opts.interactive ? createInteractiveCallback() : undefined;
+        const result = await runAuto(task, page, config, onStep);
+
+        // Print summary
+        if (opts.verbose) {
+          console.log();
+          console.log(chalk.dim(`  Steps: ${result.steps.length} | Tokens: ${result.totalTokens.input + result.totalTokens.output} | Time: ${(result.durationMs / 1000).toFixed(1)}s`));
+          for (const step of result.steps) {
+            const icon = step.success ? chalk.green('✓') : chalk.red('✗');
+            const desc = step.action.description || '';
+            console.log(`  ${icon} ${desc || step.action.type}${step.error ? chalk.dim(` — ${step.error.slice(0, 60)}`) : ''}`);
+          }
+          console.log();
+        }
+
+        if (result.success) {
+          if (result.data !== undefined && result.data !== null) {
+            renderOutput(result.data, {
+              fmt: opts.format,
+              title: 'opencli/auto',
+              source: `opencli auto "${task.slice(0, 50)}${task.length > 50 ? '...' : ''}"`,
+              elapsed: result.durationMs / 1000,
+            });
+          } else {
+            console.log(chalk.green('Task completed successfully.'));
+          }
+        } else {
+          console.error(chalk.red(`Task failed: ${result.error}`));
+          console.error(chalk.dim(`  ${result.steps.length} steps executed | ${(result.durationMs / 1000).toFixed(1)}s`));
+          process.exitCode = EXIT_CODES.GENERIC_ERROR;
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        // Show hint from ConfigError if available
+        const hint = (err as any)?.hint;
+        console.error(chalk.red(`Error: ${msg}`));
+        if (hint) console.error(chalk.dim(`  ${hint}`));
+        process.exitCode = EXIT_CODES.GENERIC_ERROR;
+      }
+    });
+
   // ── Built-in: doctor / completion ──────────────────────────────────────────
 
   program
