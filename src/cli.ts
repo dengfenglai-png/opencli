@@ -794,18 +794,18 @@ cli({
       }
     });
 
-  // ── Built-in: wizard (interactive adapter builder) ──────────────────────────
+  // ── Built-in: pipeline (interactive flow builder) ────────────────────────────
 
   program
-    .command('wizard')
-    .description('Interactive adapter builder — guides you step-by-step through browser operations')
+    .command('pipeline')
+    .description('Interactive flow builder — define multi-step browser operations and generate a pipeline adapter')
     .argument('<url>', 'URL to start with')
     .option('--site <name>', 'Site name (inferred from URL if omitted)')
     .option('-v, --verbose', 'Show execution details')
     .action(async (url: string, opts) => {
       try {
         const page = await getOperatePage();
-        const { runWizard } = await import('./wizard/index.js');
+        const { runWizard } = await import('./pipeline-builder/index.js');
         const result = await runWizard({
           page,
           url,
